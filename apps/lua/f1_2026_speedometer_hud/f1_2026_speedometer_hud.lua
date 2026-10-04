@@ -7,13 +7,12 @@
 -- Source: https://github.com/Zhaoyi-Fan/f1-2026-speedometer-hud
 -- Data contract (CAN channel names, replay layout): docs/DATA-CONTRACT.md in the repository.
 
-local VERSION = '0.9.40'
+local VERSION = '0.9.41'
 local TAG = '[F1-2026-HUD]'
 local MAX_CARS = 22          -- replay stream slots: 11 bytes per car -> 242 bytes per frame (limit 256)
 local SPEED_MAX = 360        -- arc full scale; the numeric readout can exceed this
 local KW_MAX = 350           -- MGU-K bar full scale (2026 MGU-K)
 local ES_USABLE_MJ = 4       -- 2026 energy store usable window
-local ES_FLOOR_MJ = 4        -- VRC: usable window sits on top of a 4 MJ floor (ESOC 4..8 MJ)
 
 local DIAL_W = 340
 local PANEL_GAP, PANEL_W = 12, 308
@@ -783,9 +782,10 @@ local function drawPanel(S, panelX, oy, s, fontB, fontR, fontLB, fontLR)
     local soc = clamp(S.soc, 0, 1)
     local col = socLow(soc) and C.yellow or C.batFill   -- same level rule as the dial glyph
     if soc > 0.002 then ui.drawRectFilled(vec2(bx, by), vec2(bx + bw * soc, by + bh), col, 3 * s) end
-    -- usable energy: the 2026 ES has a 4 MJ usable window; VRC models it as the top 4 MJ of an 8 MJ store
-    -- (kersChargeESOC = 4 + 4 x kersCharge, verified from the 2026-09-10 logs). Raw ESOC stays in diagnostics.
-    local usable = valid(S, 'esoc') and math.max(S.esoc - ES_FLOOR_MJ, 0) or (soc * ES_USABLE_MJ)
+    -- usable energy: the 2026 ES has a 4 MJ usable window and SoC is the share of it, as on the car's own
+    -- display. Raw ESOC is not used here: its floor is a car-version detail (FA26 1.0: 4 + 4 x SoC,
+    -- 1.1: 6 + 4 x SoC). It stays in the replay stream and the diagnostics.
+    local usable = soc * ES_USABLE_MJ
     valueRight(string.format('%s%%  %.2f / %.0f MJ', fmtInt(soc * 100), usable, ES_USABLE_MJ), 25)
   else
     valueRight('--', 25, C.dim)
@@ -804,7 +804,8 @@ local function drawPanel(S, panelX, oy, s, fontB, fontR, fontLB, fontLR)
       ui.drawRectFilled(vec2(mid - mw * 0.5 * clamp(-kw / KW_MAX, 0, 1), my), vec2(mid, my + mh), C.red)
     end
     -- live MGU-K cap: >0 = allowed deploy power (zone / regulation / speed curve), 0 = deployment
-    -- blocked, <0 = super-clipping (forced harvest at full throttle); observed live: 250/200/150/100/0/-350
+    -- blocked, <0 = super-clipping (forced harvest at full throttle) at the split's own power;
+    -- observed live: 250/200/150/100/0/-350 on FA26 1.0, also derate-ramp values and -250 on 1.1
     local cap = S.cap or 0
     local capColor = cap > 0 and C.yellow or C.orange
     local tx = mid + mw * 0.5 * clamp(cap / KW_MAX, -1, 1)

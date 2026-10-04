@@ -97,7 +97,7 @@ from the one decorative easing declared at the end of this section.
   the state: red below −5 kW (harvesting, including super-clipping at full throttle), green above
   +5 kW (deploying), magenta above +5 kW while Boost is active. The intensity is
   `|rearMotorPowerKW| / 350` of the same update: ring alpha 0.35 + 0.65 × i, ring width 2 + i units,
-  halo alpha proportional to i². `mgukMaxPower` is never used, because it reads 0 or −350 during
+  halo alpha proportional to i². `mgukMaxPower` is never used, because it reads 0 or a negative super-clip power during
   super-clipping live and is clamped to 0 in replays. Overtake, Charge mode, PL / PLP and the pit
   limiter never colour the ring; they remain chips in the panel.
 - **Native FA26 and native hybrids**: green while `deployInput` is valid and above a 0.02 deadband, at that same value
@@ -138,10 +138,10 @@ Channels used:
 | Channel | Meaning | Notes |
 | --- | --- | --- |
 | `rearMotorPowerKW` | MGU-K power, kW, signed | deploy > 0, harvest < 0, ±350 |
-| `mgukMaxPower` | live MGU-K cap, kW | 250 / 200 / 150 / 100 in curves and zones; 0 = deployment blocked; −350 = super-clipping |
+| `mgukMaxPower` | live MGU-K cap, kW | positive = the deployment cap of curves, zones and derate ramps (250 / 200 / 150 / 100 steps on VRC FA26 1.0, intermediate values on 1.1); 0 = deployment blocked; negative = super-clipping at the power the deployment map sets for the split (−350; −250 also seen on 1.1) |
 | `kersDeployMJ`, `kersRegenMJ` | energy deployed / harvested this lap, MJ | reset at the start/finish line |
 | `kersRegenLimitMJ` | lap harvesting limit, MJ | 8.0 or 8.5 by track and session; +0.5 while Overtake is active |
-| `kersChargeESOC` | energy store state of charge, MJ | equals 4 + 4 × `kersCharge`: the 4 MJ usable window sits on a 4 MJ floor of an 8 MJ store; the app shows ESOC − 4 |
+| `kersChargeESOC` | energy store state of charge, MJ | the 4 MJ usable window on a floor that depends on the car version: 4 + 4 × `kersCharge` on VRC FA26 1.0, 6 + 4 × `kersCharge` on 1.1. Recorded and logged raw; since 0.9.41 the panel's usable figure is `kersCharge` × 4 MJ, as on the car's own display |
 | `deploymentSplit` | current split of the deployment map | 1-based |
 | `puMode` | PU mode | 1-based: RACE, AD1, AD2, FS, FW, IN, ES, Q, K2, K2+, SLO, SC, T4, RS |
 | `isOvertakeActive`, `isOvertakeActivePending` | Overtake mode | pending = granted, before the activation line |

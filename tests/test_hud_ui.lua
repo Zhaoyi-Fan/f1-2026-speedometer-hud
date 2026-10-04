@@ -865,6 +865,26 @@ check(findText('0%  0.00 / 4 MJ') and batteryDigits('0%') and not batteryFill(),
 check(findText('+0 kW') and not textContains('cap 350') and not textContains('Deploy 1.25'), 'partial Pro fields show valid zero and suppress invalid cap and lap values')
 check(findText('STRAT 0   split --') and findText('PU --'), 'partial Pro strategy retains valid zero and marks missing split/PU')
 
+-- Usable MJ is SoC x 4 whatever floor the car puts under ESOC: FA26 1.1 reports ESOC = 6 + 4 x SoC
+-- (live, Silverstone 2026-10-04), FA26 1.0 reported 4 + 4 x SoC. A valid ESOC must not move the figure.
+for _, case in ipairs({
+  { soc = 0.657, esoc = 6 + 4 * 0.657, text = '66%  2.63 / 4 MJ', wrong = '4.63 / 4 MJ', name = 'FA26 1.1 floor' },
+  { soc = 0.006, esoc = 6 + 4 * 0.006, text = '1%  0.02 / 4 MJ', wrong = '2.02 / 4 MJ', name = 'FA26 1.1 near empty' },
+  { soc = 0.712, esoc = 6.9, text = '71%  2.85 / 4 MJ', wrong = '2.90 / 4 MJ', name = 'FA26 1.0 replay quantisation' },
+  { soc = 1, esoc = 10, text = '100%  4.00 / 4 MJ', wrong = '6.00 / 4 MJ', name = 'FA26 1.1 full' },
+}) do
+  snapshots[1] = fixture('pro')
+  snapshots[1].soc, snapshots[1].esoc = case.soc, case.esoc
+  snapshots[1].valid = { soc = true, esoc = true }
+  render()
+  check(findText(case.text) and not textContains(case.wrong), 'usable MJ follows SoC, not ESOC: ' .. case.name)
+end
+snapshots[1] = fixture('pro')
+snapshots[1].soc, snapshots[1].esoc = nil, 8
+snapshots[1].valid = { esoc = true }
+render()
+check(not textContains('/ 4 MJ'), 'a valid ESOC without SoC does not produce an energy figure')
+
 local latchColors = { [0] = dark, [1] = rgbm(1, 1, 1, 1),
   [2] = rgbm(12 / 255, 96 / 255, 221 / 255, 1), [3] = rgbm(0.95, 0.75, 0.15, 1) }
 for latch = 0, 3 do

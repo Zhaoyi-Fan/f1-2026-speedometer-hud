@@ -77,7 +77,7 @@ word. Switching the glyph off in settings brings the `BOOST` badge back.
 - MGU-K: live power, green when deploying and red when harvesting, with a tick at the current
   power cap. The cap label reads `cap 200 kW` in a power-reduction zone, `cap 0 kW` when
   deployment is blocked and `clip -350 kW` while the car super-clips (forced harvesting at full
-  throttle).
+  throttle; the power is the one the deployment map sets for that split).
 - Lap energy: deployed and harvested energy in MJ, with a bar showing progress towards the
   harvesting limit reported by the car. The limit varies by track and session; Overtake adds 0.5 MJ.
 - Strategy: `STRAT n`, the current deployment-map split, and the PU mode name.

@@ -6,6 +6,7 @@ Development and in-game testing used the VRC Formula Alpha 2026 Pro with CSP bui
 
 | Version | In one line |
 | --- | --- |
+| 0.9.41 | **Fix:** on VRC FA26 1.1 the Pro panel showed 2 MJ too much usable energy; it now follows the charge percentage |
 | 0.9.40 | **New:** RSS Formula Hybrid X 2026 and the SP Mod F1 2026 cars get their own layout — aero badge, battery glyph, program name and a lap-deploy row — recorded into replays |
 | 0.9.39 | **Changed:** the glyph's percentage sits beside the terminal and the bolt at the other end; the standard FA26 loses its always-dark `OT` badge, and its `SM` spans the row and turns yellow when available; **New:** DRS replay recording for every car with native DRS |
 | 0.9.38 | **Changed:** the battery glyph faces right, like a common battery icon; a new setting turns it back to the left |
@@ -25,6 +26,26 @@ Development and in-game testing used the VRC Formula Alpha 2026 Pro with CSP bui
 | 0.3 | **New:** negative MGU-K caps drawn as super-clipping |
 | 0.2 | **Changed:** 1-based PU names, opaque arc tracks, a persistent diagnostics file |
 | 0.1 | First build |
+
+## 0.9.41 — 2026-10-04
+
+Keeps the Pro energy panel right on VRC Formula Alpha 2026 1.1. Nothing else is drawn differently, and
+both replay-stream layouts are unchanged.
+
+- **Fix: usable energy on the FA26 1.1.** The panel's `MJ / 4 MJ` figure was `kersChargeESOC − 4`.
+  Version 1.1 of the car puts the 4 MJ usable window on a 6 MJ floor (`kersChargeESOC` = 6 + 4 × the
+  charge, against 4 + 4 × the charge on 1.0), so the figure read 2 MJ high on every lap, for example
+  `66%  4.63 / 4 MJ`. It is now the charge × 4 MJ, the quantity the car's own display shows, so the
+  bar, the percentage and the figure always agree. Raw `kersChargeESOC` stays in the replay record and
+  the diagnostics.
+- **Older replays read the same, slightly more precisely.** Every recorded Pro frame carries the charge.
+  On recordings made with car version 1.0 the figure changes by at most 0.05 MJ, the rounding of the
+  recorded ESOC (0.1 MJ) that the charge (1/250) does not have; recordings made on 1.1 lose the 2 MJ error.
+- **Checked against car version 1.1** (2026-10-03): its channel map has 133 channels, and the 18 the app
+  reads keep their names and types; a live session on 1.1 read and recorded every Pro frame. The car
+  now super-clips at the power the deployment map sets for the split (−250 kW seen as well as −350);
+  the cap label already showed any negative value.
+- Tests: UI 23,277 checks (was 23,214), data 878.
 
 ## 0.9.40 — 2026-09-30
 
