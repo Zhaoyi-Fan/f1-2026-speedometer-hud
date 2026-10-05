@@ -151,8 +151,8 @@ The following describes how these systems work in the VRC Formula Alpha 2026 Pro
 
 ## Install
 
-**Release zip:** download `f1-2026-speedometer-hud-v0.9.40.zip` from the
-[v0.9.40 release](https://github.com/Zhaoyi-Fan/f1-2026-speedometer-hud/releases/tag/v0.9.40)
+**Release zip:** download `f1-2026-speedometer-hud-v0.9.41.zip` from the
+[v0.9.41 release](https://github.com/Zhaoyi-Fan/f1-2026-speedometer-hud/releases/tag/v0.9.41)
 and extract it into your Assetto Corsa root folder (the
 one with `acs.exe`). You should end up with
 `assettocorsa\apps\lua\f1_2026_speedometer_hud\manifest.ini`. Dropping the zip onto Content Manager
@@ -160,7 +160,8 @@ also works.
 
 **Updating:** close the current game session, install the new zip over the existing app and
 allow its files to be replaced. The existing HUD settings are retained. Start a new session or
-replay and check that the settings window shows version **0.9.40**. Since 0.9.40 the RSS Formula Hybrid
+replay and check that the settings window shows version **0.9.41**. Since 0.9.41 the FA26 Pro panel's
+usable energy follows the charge percentage, which keeps it right on car version 1.1. Since 0.9.40 the RSS Formula Hybrid
 X 2026 and the SP Mod F1 2026 cars have their own layout, with a taller compact panel. Since 0.9.39
 the standard FA26 shows `SM` across the badge row and no `OT` badge, and the glyph's percentage sits
 beside its terminal.

@@ -27,7 +27,7 @@ Development and in-game testing used the VRC Formula Alpha 2026 Pro with CSP bui
 | 0.2 | **Changed:** 1-based PU names, opaque arc tracks, a persistent diagnostics file |
 | 0.1 | First build |
 
-## 0.9.41 — 2026-10-04
+## 0.9.41 — 2026-10-05
 
 Keeps the Pro energy panel right on VRC Formula Alpha 2026 1.1. Nothing else is drawn differently, and
 both replay-stream layouts are unchanged.
@@ -39,10 +39,11 @@ both replay-stream layouts are unchanged.
   bar, the percentage and the figure always agree. Raw `kersChargeESOC` stays in the replay record and
   the diagnostics.
 - **Older replays read the same, slightly more precisely.** Every recorded Pro frame carries the charge.
-  On recordings made with car version 1.0 the figure changes by at most 0.05 MJ, the rounding of the
+  On recordings made with car version 1.0 the figure changes by about 0.05 MJ at most, the rounding of the
   recorded ESOC (0.1 MJ) that the charge (1/250) does not have; recordings made on 1.1 lose the 2 MJ error.
 - **Checked against car version 1.1** (2026-10-03): its channel map has 133 channels, and the 18 the app
-  reads keep their names and types; a live session on 1.1 read and recorded every Pro frame. The car
+  reads keep their names and types; live sessions on 1.1, among them a race run with this version, read
+  and recorded every Pro frame, and that race's replay read the app's own record. The car
   now super-clips at the power the deployment map sets for the split (−250 kW seen as well as −350);
   the cap label already showed any negative value.
 - Tests: UI 23,277 checks (was 23,214), data 878.

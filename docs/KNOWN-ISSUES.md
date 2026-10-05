@@ -1,6 +1,6 @@
 # Known issues — version 0.9.41
 
-Updated 2026-10-04 for version 0.9.41 (the Pro panel's usable energy from the charge, for VRC FA26 1.1), on
+Updated 2026-10-05 for version 0.9.41 (the Pro panel's usable energy from the charge, for VRC FA26 1.1), on
 top of version 0.9.40 (native-hybrid layouts for RSS Formula Hybrid X 2026 and the SP Mod
 F1 2026 cars), on top of version 0.9.39 (the glyph's percentage beside its terminal, the standard FA26's
 badge row and DRS recording for every car with native DRS, on 0.9.38's right-facing battery glyph and its terminal setting, 0.9.37's Straight Mode

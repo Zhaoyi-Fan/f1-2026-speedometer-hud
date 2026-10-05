@@ -124,13 +124,14 @@ HUD 默认跟随**镜头中的车辆**。看回放时切换车辆，就能查看
 
 ## 安装
 
-**使用发布包：**在 [v0.9.40 发布页面](https://github.com/Zhaoyi-Fan/f1-2026-speedometer-hud/releases/tag/v0.9.40)
-下载 `f1-2026-speedometer-hud-v0.9.40.zip`，
+**使用发布包：**在 [v0.9.41 发布页面](https://github.com/Zhaoyi-Fan/f1-2026-speedometer-hud/releases/tag/v0.9.41)
+下载 `f1-2026-speedometer-hud-v0.9.41.zip`，
 解压到 Assetto Corsa 根目录（包含 `acs.exe` 的文件夹）。解压后应能找到
 `assettocorsa\apps\lua\f1_2026_speedometer_hud\manifest.ini`。也可以将压缩包拖入 Content Manager 安装。
 
 **更新旧版：**先退出当前游戏会话，再将新版压缩包覆盖安装到原位置，允许替换应用文件。
-现有 HUD 设置会保留。重新进入比赛或回放后，可在设置窗口确认版本为 **0.9.40**。从 0.9.40 起，RSS Formula Hybrid X 2026
+现有 HUD 设置会保留。重新进入比赛或回放后，可在设置窗口确认版本为 **0.9.41**。从 0.9.41 起，FA26 Pro 面板的可用能量
+按电量百分比计算，在 1.1 版赛车上也显示正确。从 0.9.40 起，RSS Formula Hybrid X 2026
 和 SP Mod F1 2026 车有了自己的布局，紧凑面板更高一些。从 0.9.39 起，普通 FA26 的 `SM`
 占满标识行，也不再有 `OT` 标识，电池图标里的百分比挨着接头。从 0.9.38 起电池图标朝右，想把接头放回左边，
 在「显示 › 电池接头」里选「左」。表盘不再有两侧竖条，
