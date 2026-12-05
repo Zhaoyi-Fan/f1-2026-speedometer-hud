@@ -748,6 +748,192 @@ end
 c = hybridCar(0, SF); HO.recordAll(); observeWrite = nil
 equal(HO.VRS.f26n1valid[0], 127, 'the hybrid adds its energy fields')
 D.validation.hybridAero, D.validation.hybridRecovery, D.validation.hybridDeploy, D.validation.hybridLapEnergy = true, true, true, true
+-- Script hybrid (RSS Formula Hybrid 2026): the car's own script inputs carry the battery, the Straight Mode
+-- wings, the lap's recharge allowance, the Adaptive target and Overtake; AC's own battery fields are ignored.
+do
+  local FH26 = 'rss_formula_hybrid_2026'
+  local profile = D.HYBRIDS[FH26]
+  equal(data.classify(FH26), 'hybrid', 'the FH26 is a hybrid profile')
+  equal(data.classify('rss_formula_hybrid_2025_alpine'), 'drs', 'other RSS years are not')
+  check(profile.script ~= nil and profile.aero == 'sm' and profile.lapEnergy == 'recharge', 'FH26 profile shape')
+  equal(#profile.maps, 6, 'six Adaptive targets'); equal(#profile.script.targets, 6, 'six target values')
+  equal(profile.maps[3], 'Target 2.00 MJ', 'target name')
+  check(D.HYBRIDS[RSS].script == nil and D.HYBRIDS[SF].script == nil, 'the native hybrids have no script map')
+  check(D.validation.scriptEnergy and D.validation.scriptOvertake, 'script-hybrid gates opened after the probe race')
+  local map = profile.script
+  local function fh26(i)
+    local f = car(i, FH26)
+    -- what AC itself reports on this car: no DRS component, no override button, a battery that reads full
+    f.drsPresent, f.drsAvailable, f.drsActive = false, true, false
+    f.kersHasButtonOverride, f.kersCharge, f.kersCharging, f.kersInput = false, 1, false, 0.5
+    f.mgukDelivery, f.mgukDeliveryCount, f.kersMaxKJ, f.kersCurrentKJ = 3, 6, 100000, 1500
+    channels[i] = {}
+    for k = 0, 255 do channels[i][k] = 0 end
+    return f, channels[i]
+  end
+  local function publish(inputs, mj, target)
+    inputs[map.rechargeLimit], inputs[map.soc], inputs[map.target] = 8, mj, target or 2
+    inputs[map.recovered] = 3.25
+  end
+  cfg.recordReplay, sim.isReplayActive, sim.carsCount, sim.time = true, false, 1, 10000
+  local F = D.new(acStub, sim, cfg)
+  local f, inputs = fh26(0)
+
+  -- nothing is trusted before the car's script publishes the lap allowance
+  check(F.readLive(S, 0), 'FH26 read before its script runs')
+  equal(S.kind, 'hybrid', 'FH26 layout'); equal(S.source, 'live: waiting for the car script', 'idle script source')
+  equal(S.valid.soc, false, 'no battery from zeroed inputs'); equal(S.valid.drsActive, false, 'no Straight Mode either')
+  equal(S.valid.deployInput, false, 'no deployment'); equal(S.lapEnergy, 'recharge', 'lap row kind comes from the profile')
+  equal(S.netRecovery, true, 'recovery is the net ledger direction'); equal(S.overtake, true, 'the profile has an Overtake Mode')
+  equal(F.recordAll(), 0, 'nothing recorded from zeroed inputs')
+
+  publish(inputs, 2.6)
+  check(F.readLive(S, 0), 'FH26 live read')
+  equal(S.source, 'live: script hybrid', 'script hybrid source')
+  equal(S.soc, 0.65, 'battery = input MJ / 4, not kersCharge'); equal(S.supported.boost, false, 'no override button')
+  equal(S.valid.boost, false, 'Boost is not published'); equal(S.deployInput, 0.5, 'deployment share is kersInput')
+  equal(S.strategyName, 'Target 2.00 MJ', 'target from the script input, not mgukDelivery')
+  equal(S.strategy, 2, 'target index'); equal(S.strat, 3, 'target number is 1-based')
+  equal(S.lapUsedKJ, 3250, 'energy recovered this lap'); equal(S.lapCapKJ, 8000, 'lap recharge allowance')
+  equal(S.drsPresent, true, 'Straight Mode stands in for the DRS component'); equal(S.drsActive, false, 'wings closed')
+  equal(S.smActive, false, 'closed Straight Mode'); equal(S.valid.smActive, true, 'a valid closed state')
+  equal(S.valid.drsAvailable, false, 'availability is not published'); equal(S.valid.smAvailable, false, 'so SM has none')
+  equal(S.otActive, false, 'no Overtake'); equal(S.otPending, false, 'none available')
+  equal(S.valid.otActive, true, 'a valid false Overtake'); equal(S.supported.otActive, true, 'Overtake supported')
+  equal(S.recovering, false, 'first ledger reading is never a recovery'); equal(S.valid.recovering, true, 'but it is valid')
+  equal(S.full, false, 'not a Pro frame'); equal(S.wingF, nil, 'extra switches are not read')
+
+  -- targets, wings and Overtake
+  for k, value in ipairs(map.targets) do
+    inputs[map.target] = value; F.readLive(S, 0)
+    equal(S.strategyName, profile.maps[k], 'target ' .. k); equal(S.strategy, k - 1, 'target index ' .. k)
+  end
+  inputs[map.target] = 1.0; F.readLive(S, 0)
+  equal(S.valid.strategy, false, 'an unlisted target has no name'); equal(S.strategyName, nil, 'and none is invented')
+  inputs[map.target] = 2
+  inputs[map.wingF], inputs[map.wingR] = 0.92, 0.92; F.readLive(S, 0)
+  equal(S.drsActive, true, 'wings open'); equal(S.smActive, true, 'Straight Mode on')
+  inputs[map.wingF], inputs[map.wingR] = 0.09, 0.09; F.readLive(S, 0)
+  equal(S.smActive, false, 'wings closing below half')
+  inputs[map.wingF], inputs[map.wingR] = 0, 1; F.readLive(S, 0)
+  equal(S.smActive, true, 'either wing open is Straight Mode')
+  inputs[map.wingF], inputs[map.wingR] = 0, 0
+  inputs[map.overtake] = 1; F.readLive(S, 0)
+  equal(S.otPending, true, 'Overtake available'); equal(S.otActive, false, 'not delivering')
+  inputs[map.overtake] = 2; F.readLive(S, 0)
+  equal(S.otPending, false, 'delivering is not pending'); equal(S.otActive, true, 'Overtake delivering')
+  inputs[map.overtake] = 3; F.readLive(S, 0)
+  equal(S.valid.otActive, false, 'an unknown Overtake value is rejected'); equal(S.valid.otPending, false, 'both fields')
+  inputs[map.overtake] = 0.5; F.readLive(S, 0)
+  equal(S.valid.otActive, false, 'a fractional Overtake value is rejected')
+  inputs[map.overtake] = 0
+
+  -- out-of-range values are rejected, never clamped into a reading
+  inputs[map.soc] = 4.2; F.readLive(S, 0)
+  equal(S.valid.soc, false, 'a battery beyond the window is rejected'); equal(S.valid.recovering, false, 'and so is its ledger')
+  inputs[map.soc] = 4.02; F.readLive(S, 0)
+  equal(S.soc, 1, 'rounding just over the window reads full')
+  inputs[map.soc] = -0.1; F.readLive(S, 0)
+  equal(S.valid.soc, false, 'a negative battery is rejected')
+  f.kersInput = 1.2; inputs[map.soc] = 2.6; F.readLive(S, 0)
+  equal(S.valid.deployInput, false, 'a share above 1 is rejected')
+  f.kersInput = 0.5
+  inputs[map.recovered] = -1; F.readLive(S, 0)
+  equal(S.valid.lapUsedKJ, false, 'a negative lap counter is rejected'); equal(S.valid.lapCapKJ, false, 'with its limit')
+  inputs[map.recovered] = 3.25
+
+  -- recovery = the ledger gained more than 5 kW over its last step of at least 0.1 s
+  local L = D.new(acStub, sim, cfg)
+  local function at(ms, mj) sim.time = ms; inputs[map.soc] = mj; L.readLive(S, 0); return S.recovering end
+  equal(at(20000, 2.000), false, 'ledger: first reading')
+  equal(at(20050, 2.010), false, 'ledger: a change inside the step waits')
+  equal(at(20100, 2.020), true, 'ledger: 0.02 MJ in 0.1 s is 200 kW of recovery')
+  equal(at(20100, 2.020), true, 'ledger: a second read in the same update repeats the answer')
+  equal(at(20117, 2.015), true, 'ledger: a change inside the next step does not flip it')
+  equal(at(20200, 2.010), false, 'ledger: the battery fell over the step')
+  equal(at(20300, 2.0103), false, 'ledger: 3 kW is under the threshold')
+  equal(at(20400, 2.0113), true, 'ledger: 10 kW is over it')
+  equal(at(20600, 2.0113), true, 'ledger: held while the car writes nothing for 0.2 s')
+  equal(at(20701, 2.0113), false, 'ledger: expired after 0.3 s without a change')
+  equal(at(20750, 2.0150), false, 'ledger: the step restarts at the expiry')
+  equal(at(20810, 2.0213), true, 'ledger: rising again')
+  equal(at(5000, 2.5), false, 'ledger: the clock going back (a new session) restarts it')
+  equal(at(5100, 2.6), true, 'ledger: and it works again from there')
+  inputs[map.soc] = 2.7; sim.time = nil; L.readLive(S, 0)
+  equal(S.valid.recovering, false, 'ledger: no simulation clock, no recovery field'); equal(S.valid.soc, true, 'the battery stays')
+  sim.time = 30000
+  -- two cars keep separate ledgers
+  sim.carsCount = 2
+  local f1, inputs1 = fh26(1)
+  publish(inputs1, 1.0)
+  local S1 = {}
+  sim.time = 30000; inputs[map.soc] = 2.0; L.readLive(S, 0); L.readLive(S1, 1)
+  sim.time = 30100; inputs[map.soc] = 2.1; inputs1[map.soc] = 0.9; L.readLive(S, 0); L.readLive(S1, 1)
+  equal(S.recovering, true, 'ledger: car 0 gained'); equal(S1.recovering, false, 'ledger: car 1 lost')
+  sim.carsCount = 1; frames[1], ids[1], channels[1] = nil, nil, nil
+
+  -- record and replay
+  sim.time = 40000
+  local R = D.new(acStub, sim, cfg)
+  publish(inputs, 2.6); inputs[map.wingF], inputs[map.wingR], inputs[map.overtake] = 1, 1, 2
+  equal(R.recordAll(), 1, 'FH26 recorded'); equal(R.recordedHybrid, 1, 'as a hybrid')
+  equal(R.VRS.f26n1owner[0], 0xA001, 'generic family, slot 1')
+  -- soc 1 + strategy 4 + recovering 8 + drsPresent 16 + drsActive 64 + overtake 128 (no boost, no availability)
+  equal(R.VRS.f26n1valid[0], 1 + 4 + 8 + 16 + 64 + 128, 'FH26 validity mask')
+  -- drsPresent 4 + drsActive 16 + overtake active 64
+  equal(R.VRS.f26n1state[0], 4 + 16 + 64, 'FH26 state bits'); equal(R.VRS.f26n1soc[0], 163, 'battery x 250')
+  equal(R.VRS.f26n1strategy[0], 2 + (quantiseShare(0.5) + 1) * 16, 'target index and deployment share')
+  inputs[map.overtake] = 1; R.recordAll()
+  equal(R.VRS.f26n1state[0], 4 + 16 + 32, 'Overtake available bit')
+  inputs[map.overtake] = 3; R.recordAll()
+  equal(R.VRS.f26n1valid[0], 1 + 4 + 8 + 16 + 64, 'an unknown Overtake value is not recorded')
+  inputs[map.overtake] = 2; R.recordAll()
+  local kept = cloneSlots(R.VRS)
+  sim.isReplayActive = true
+  f.physicsAvailable = false
+  for k = 0, 255 do inputs[k] = 0 end   -- playback has no script inputs
+  check(R.readReplay(S, 0), 'FH26 replay read')
+  equal(S.source, 'replay: native app stream, car 0', 'replay source'); equal(S.soc, 0.652, 'recorded battery')
+  equal(S.strategyName, 'Target 2.00 MJ', 'recorded target name'); equal(S.smActive, true, 'recorded Straight Mode')
+  equal(S.otActive, true, 'recorded Overtake'); equal(S.otPending, false, 'recorded Overtake availability')
+  equal(S.valid.boost, false, 'no Boost in the record'); equal(S.supported.boost, false, 'and none supported')
+  equal(S.valid.lapUsedKJ, false, 'the lap row is live only'); equal(S.lapEnergy, 'recharge', 'but keeps its kind')
+  check(math.abs(S.deployInput - quantiseShare(0.5) / 14) < 1e-9, 'recorded deployment share')
+  equal(S.recovering, false, 'recorded recovery flag')
+  -- what a reader without the FH26 profile makes of the slot: the Straight Mode as a DRS light, nothing else
+  ids[0] = 'some_unprofiled_car'
+  check(R.readReplay(S, 0), 'generic read of the FH26 slot')
+  equal(S.kind, 'drs', 'generic kind'); equal(S.drsActive, true, 'the open wings show as DRS')
+  equal(S.valid.soc, false, 'no battery'); equal(S.valid.otActive, false, 'no Overtake'); equal(S.overtake, nil, 'no OT badge')
+  ids[0] = FH26
+  -- a record without the Overtake bit (0.9.41 never wrote one) leaves Overtake unknown, not false
+  R.VRS.f26n1valid[0] = 1 + 4 + 8 + 16 + 64
+  R.readReplay(S, 0)
+  equal(S.valid.otActive, false, 'no Overtake bit, no Overtake state'); equal(S.smActive, true, 'the rest still reads')
+  restore(R.VRS, kept)
+  sim.isReplayActive = false; f.physicsAvailable = true
+
+  -- physics unavailable, and the gates
+  f, inputs = fh26(0); publish(inputs, 2.6)
+  f.physicsAvailable = false; R.readLive(S, 0)
+  equal(S.source, 'live: script hybrid, physics unavailable', 'no physics source'); equal(S.valid.soc, false, 'no physics, no battery')
+  f.physicsAvailable = true
+  D.validation.scriptEnergy = false; R.readLive(S, 0)
+  equal(S.valid.soc, false, 'closed script gate: no battery'); equal(S.valid.drsActive, false, 'closed script gate: no Straight Mode')
+  D.validation.scriptEnergy = true
+  D.validation.scriptOvertake = false; inputs[map.overtake] = 2; R.readLive(S, 0)
+  equal(S.overtake, false, 'closed Overtake gate: no badge'); equal(S.valid.otActive, false, 'closed Overtake gate: no state')
+  equal(S.supported.otActive, false, 'closed Overtake gate: unsupported'); equal(S.soc, 0.65, 'the energy fields are unaffected')
+  R.recordAll()
+  equal(R.VRS.f26n1valid[0], 1 + 4 + 8 + 16 + 64, 'closed Overtake gate: nothing recorded for it')
+  D.validation.scriptOvertake = true
+  -- the native hybrids are untouched by all of this
+  c = hybridCar(0, RSS); R.readLive(S, 0)
+  equal(S.source, 'live: native hybrid', 'FHX still reads AC fields'); equal(S.overtake, false, 'FHX has no Overtake badge')
+  equal(S.netRecovery, false, 'FHX recovery stays a status flag'); equal(S.lapEnergy, 'deploy', 'FHX lap row stays deployment')
+  sim.time = nil
+end
+
 local result = 'PASS: hud_data (' .. checks .. ' checks; synthetic adapter/replay contracts, not in-game validation)'
 print(result)
 return result

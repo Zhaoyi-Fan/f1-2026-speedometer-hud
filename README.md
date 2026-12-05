@@ -4,8 +4,8 @@
 
 A broadcast-style speedometer for Assetto Corsa, built around the VRC Formula Alpha 2026. It follows
 the camera car and draws what that car has: Straight Mode, Overtake, Boost and a full energy panel on
-the FA26 Pro; the own systems of the standard FA26, RSS Formula Hybrid X 2026 and the SP Mod F1 2026
-cars; or a single DRS indicator on conventional cars. On all but the conventional cars a battery glyph
+the FA26 Pro; the own systems of the standard FA26, RSS Formula Hybrid 2026, RSS Formula Hybrid X 2026
+and the SP Mod F1 2026 cars; or a single DRS indicator on conventional cars. On all but the conventional cars a battery glyph
 inside the dial shows the charge and whether the MGU-K is deploying or harvesting.
 
 The [changelog](CHANGELOG.md) opens with one line per version and then the detail. See
@@ -29,6 +29,7 @@ remote cars can expose fewer fields; missing data is never replaced by the playe
 | FA26 Pro, exact ID `vrc_formula_alpha_2026_csp` | SM / OT / BOOST | Full Pro panel and original Pro replay stream |
 | Native FA26, exact ID `vrc_formula_alpha_2026` | `SM` across the badge row, and BOOST; no `OT` badge, because the car has no Overtake Mode | Battery %, LOW / MEDIUM / HIGH / NODEPLOY, manual BOOST, Straight Mode, deployment request and recovery state |
 | RSS Formula Hybrid X 2026, exact ID `rss_formula_hybrid_x_2026` | `SM` across the badge row (its DRS opens both wings, the car's X-mode), and BOOST; no `OT` badge | Battery %, the car's six MGU-K programs, manual override, deployment request, recovery state, and the energy deployed this lap against its 9 MJ limit (live only) |
+| RSS Formula Hybrid 2026, exact ID `rss_formula_hybrid_2026` (since 0.9.42) | `SM` and `OT` side by side; no BOOST indication | Battery % from the car's own 4 MJ store, the selected Adaptive target, deployment request, net recovery, Overtake, and the energy recovered this lap against the lap's allowance (live only) |
 | SP Mod F1 2026, exact IDs `f1_2026_amr26`, `f1_2026_mac26`, `f1_2026_mcl40`, `f1_2026_r26`, `f1_2026_rb22`, `f1_2026_sf26`, `f1_2026_w17` | `DRS` across the badge row (a rear-flap DRS), and BOOST | As for the RSS, with the SP Mod cars' seven programs and their 4 MJ limit |
 | FA25 and other conventional cars | One centered DRS indicator, green only for a valid active state | No Pro energy panel; every car with a native DRS component gets a small DRS recording (before 0.9.39, only the exact FA25 CSP) |
 | Cars without DRS | The same DRS indicator, always dark | No energy panel |
@@ -115,6 +116,19 @@ dims or goes dark. The SF-26 and MCL40 also charge their battery through an MGU-
 which raises the percentage without a red ring. Availability comes from the track's zones: on the 2026
 layout sampled, the badge turned yellow at every zone start with no gap to the car ahead required.
 
+**RSS Formula Hybrid 2026** (since 0.9.42) uses the same compact panel but is read differently: the car
+runs its energy system and its Straight Mode in its own script, so the HUD takes the battery, the wings,
+the lap's recharge allowance, the Adaptive target and Overtake from the car's script inputs. AC's own
+battery field is not used on this car; it refills under every braking and is not the car's 4 MJ store.
+The dial shows `SM` and `OT` side by side, as on the FA26 Pro: `SM` is dark or green (the car publishes
+no "available" state), `OT` is outlined while Overtake is available for the lap and green while it
+delivers. The ring is green at the requested share of 350 kW and red while the battery gains charge;
+that red is the net direction of the car's own energy ledger, so it can show while the MGU-K still
+delivers a little. The panel names the selected Adaptive target (`Target 2.00 MJ`) and replaces Lap
+deploy with **Lap recharge**: the energy recovered this lap against the lap's allowance (8.0 MJ in the
+sampled race, 8.5 MJ on a lap with Overtake), purple, and orange once it is used up. Boost and No Deploy
+have no readable channel on this car and are not shown.
+
 By default, the HUD follows the **camera-focused car**. You can switch between cars in a replay
 to view their recorded data, or bind a button to keep the HUD on your own car.
 
@@ -144,8 +158,8 @@ The following describes how these systems work in the VRC Formula Alpha 2026 Pro
 - Assetto Corsa with Custom Shaders Patch. The VRC Formula Alpha 2026 needs CSP
   0.3.0-preview542 or newer. The app was developed and tested on build 4116.
 - Pro energy data requires **VRC Formula Alpha 2026 Pro**. The standard FA26, the native hybrids
-  (RSS Formula Hybrid X 2026 and the seven SP Mod F1 2026 cars) and conventional DRS use separate
-  adapters; other custom 2026 systems are not supported.
+  (RSS Formula Hybrid X 2026 and the seven SP Mod F1 2026 cars), RSS Formula Hybrid 2026 and
+  conventional DRS use separate adapters; other custom 2026 systems are not supported.
 - The app consists of two Lua files and a manifest. No separate DLL, SimHub or Python installation
   is required.
 
@@ -220,6 +234,10 @@ and adds their battery, BOOST, program, recovery and deployment request to the s
 without changing the layout. Version 0.9.39 still reads those cars' recorded DRS and nothing else; a
 0.9.39 recording opened in 0.9.40 gives them their DRS and leaves the energy readings unknown. The
 lap-deploy row is not recorded. CSP's own playback of these cars returns no energy or DRS history.
+
+Version 0.9.42 records the RSS Formula Hybrid 2026 in the same generic family, with the hybrids' fields
+plus Overtake in bits that were free. Versions 0.9.40 and 0.9.41 open such a recording and show the
+car's open wings as a `DRS` light and nothing else; the lap-recharge row is not recorded.
 
 When that data is present, the HUD can show the recorded energy readings in saved and in-session
 replays. Other users with the app installed can also view the data in a shared replay.
@@ -296,6 +314,8 @@ replay format are documented in [docs/DATA-CONTRACT.md](docs/DATA-CONTRACT.md).
   Formula Alpha 2026.
 - Native-hybrid profiles: read from Race Sim Studio's Formula Hybrid X 2026 and SP Mod's F1 2026 cars.
   No file of either is included.
+- RSS Formula Hybrid 2026: the profile uses only values the running car publishes and its plain-text
+  data files. None of its scripts or files is included.
 - The dial layout and colours are based on the community's MultiViewer-style speedometer
   overlays. No assets from those apps are included.
 - Runs on [Custom Shaders Patch](https://acstuff.club/patch/).

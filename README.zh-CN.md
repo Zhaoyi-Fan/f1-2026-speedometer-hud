@@ -3,8 +3,8 @@
 [English](README.md)
 
 一款用于 Assetto Corsa 的 F1 转播风格车速表，围绕 VRC Formula Alpha 2026 设计。它跟随镜头车辆，只画这台车有的东西：
-FA26 Pro 显示直线模式、超车模式、Boost 和完整能量面板；普通 FA26、RSS Formula Hybrid X 2026 和 SP Mod 的
-F1 2026 车显示它们自己的系统；常规车辆显示单个 DRS 标识。除常规车辆外，表盘内都有电池图标，显示电量以及
+FA26 Pro 显示直线模式、超车模式、Boost 和完整能量面板；普通 FA26、RSS Formula Hybrid 2026、
+RSS Formula Hybrid X 2026 和 SP Mod 的 F1 2026 车显示它们自己的系统；常规车辆显示单个 DRS 标识。除常规车辆外，表盘内都有电池图标，显示电量以及
 MGU-K 正在部署还是回收。
 
 每一版各改了什么见[更新日志](CHANGELOG.md)，开头有一行一版的速览表，后面是详细条目。
@@ -27,6 +27,7 @@ MGU-K 正在部署还是回收。
 | FA26 Pro，精确 ID `vrc_formula_alpha_2026_csp` | SM／OT／BOOST | 完整 Pro 面板与原有 Pro 回放流 |
 | 普通 FA26，精确 ID `vrc_formula_alpha_2026` | 占满整行的 `SM` 和 BOOST；没有 `OT` 标识（该车没有超车模式） | 电池百分比、LOW／MEDIUM／HIGH／NODEPLOY、手动 BOOST、减阻、部署请求和回收状态 |
 | RSS Formula Hybrid X 2026，精确 ID `rss_formula_hybrid_x_2026` | 占满整行的 `SM`（它的 DRS 同时打开前后翼，即该车的 X 模式）和 BOOST；没有 `OT` 标识 | 电池百分比、该车 6 个 MGU-K 档、手动覆盖、部署请求、回收状态，以及本圈已部署能量与 9 MJ 上限（仅实时） |
+| RSS Formula Hybrid 2026，精确 ID `rss_formula_hybrid_2026`（0.9.42 起） | `SM` 和 `OT` 并排；不显示 BOOST | 电量取自车辆自己的 4 MJ 电池，另有当前 Adaptive 目标、部署请求、净回收、超车模式，以及本圈回收量与本圈额度（仅实时） |
 | SP Mod F1 2026，精确 ID `f1_2026_amr26`、`f1_2026_mac26`、`f1_2026_mcl40`、`f1_2026_r26`、`f1_2026_rb22`、`f1_2026_sf26`、`f1_2026_w17` | 占满整行的 `DRS`（只有尾翼 DRS）和 BOOST | 同 RSS，档位为 SP 车的 7 个，上限 4 MJ |
 | FA25 等常规车辆 | 单个居中 DRS，有效开启时绿色 | 不显示 Pro 能量面板；所有带原生 DRS 的车都会补录 DRS（0.9.39 之前只有精确 FA25 CSP） |
 | 无 DRS 车辆 | 同一个 DRS 标识，始终暗置 | 无能量面板 |
@@ -94,6 +95,15 @@ SM 就是这台车自带的 DRS，标识占满整行：关闭时暗色，可用�
 还会在油门下通过 MGU-H 给电池充电，这时百分比上涨但不显示红色外圈。可用状态取决于赛道区域：在实测的 2026 布局上，
 每个区的起点都会变黄，不要求与前车的时间差。
 
+**RSS Formula Hybrid 2026**（0.9.42 起）用同一块紧凑面板，但读法不同：这台车的能量系统和直线模式都由它自己的
+脚本运行，所以 HUD 从车辆的脚本通道读取电池、前后翼、本圈回收额度、Adaptive 目标和超车模式。这台车上不使用
+AC 自带的电量字段：它每次刹车都会回满，不是车上那块 4 MJ 电池。表盘像 FA26 Pro 一样并排显示 `SM` 和 `OT`：
+`SM` 只有暗和绿两种状态（车辆不公开"可用"状态）；`OT` 在本圈可用超车模式时显示白色描边，正在输出时变绿。
+外圈绿色的亮度是请求功率占 350 kW 的比例，电池净充电时为红色；这个红色是车辆自身能量账的净方向，所以
+MGU-K 仍有少量输出时也可能出现。面板显示当前的 Adaptive 目标（`Target 2.00 MJ`），并把本圈部署换成
+**本圈回收**：本圈已回收能量与本圈额度（实测正赛 8.0 MJ，有超车模式的一圈 8.5 MJ），进度条为紫色，额度用完后
+变橙色。这台车的 Boost 和 No Deploy 没有可读通道，不显示。
+
 HUD 默认跟随**镜头中的车辆**。看回放时切换车辆，就能查看对应车辆已录制的数据；也可以绑定按键，
 让 HUD 始终显示自己的车。
 
@@ -119,7 +129,7 @@ HUD 默认跟随**镜头中的车辆**。看回放时切换车辆，就能查看
 - 装有 Custom Shaders Patch 的 Assetto Corsa。VRC Formula Alpha 2026 本身要求 CSP
   0.3.0-preview542 或更新版本。本应用在 build 4116 上开发和测试。
 - 完整 Pro 能量数据需要 **VRC Formula Alpha 2026 Pro**。普通 FA26、原生混动车（RSS Formula Hybrid X 2026 和
-  7 台 SP Mod F1 2026 车）和常规 DRS 走独立接口；不承诺支持其他自定义 2026 系统。
+  7 台 SP Mod F1 2026 车）、RSS Formula Hybrid 2026 和常规 DRS 走独立接口；不承诺支持其他自定义 2026 系统。
 - 应用由两个 Lua 文件和一个 manifest 组成，无需另外安装 DLL、SimHub 或 Python。
 
 ## 安装
@@ -174,6 +184,9 @@ HUD 默认跟随**镜头中的车辆**。看回放时切换车辆，就能查看
 BOOST、档位、回收和部署请求，同样不改变布局。0.9.39 仍能读出这些车录下的 DRS，其余字段不读；0.9.39 录的回放
 在 0.9.40 里打开时，这些车只有 DRS，能量读数保持未知。本圈部署那一行不录。CSP 自己的回放不会给出这些车的
 能量或 DRS 历史。
+
+0.9.42 把 RSS Formula Hybrid 2026 录进同一个车型族，字段与混动车相同，超车模式用的是原本空闲的位。0.9.40 和
+0.9.41 打开这样的回放时，只把这台车打开的前后翼显示成一个 `DRS` 灯，其余不读；本圈回收那一行不录。
 
 0.9.35 把普通 FA26 的部署请求也写进了这条流，但没有改变它的体积和布局：请求放在原本只记录档位索引
 那一字节的四个空闲位里。早期版本录制的回放照旧完整还原；0.9.35 录制的回放在早期版本里打开时，
@@ -244,6 +257,7 @@ PL / PLP、直线模式预锁与激活）来自 VRC 赛车的遥测总线，通�
 
 - 车辆、物理和遥测总线：[VRC Modding Team](https://www.virtual-racing-cars.com/) 的 Formula Alpha 2026。
 - 原生混动配置：取自 Race Sim Studio 的 Formula Hybrid X 2026 和 SP Mod 的 F1 2026 车辆数据，不包含它们的任何文件。
+- RSS Formula Hybrid 2026：配置只用车辆运行时公开的数值和它的明文数据文件，不包含它的任何脚本或文件。
 - 表盘布局和配色参考社区的 MultiViewer 风格速度表，未使用这些应用的素材。
 - 运行于 [Custom Shaders Patch](https://acstuff.club/patch/)。
 - 与 Formula One、FIA、Kunos、VRC、Race Sim Studio、SP Mod 均无关联，"F1" 仅作描述性使用。

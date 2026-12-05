@@ -1027,6 +1027,98 @@ check(findTextAt('fixture', 366, 65 + 185), 'and under the standard chips where 
 cfg.diagnostics = false
 print('Native hybrids: aero badge states, profile fields, lap-deploy row and panel geometry passed')
 
+-- A script hybrid (RSS Formula Hybrid 2026): the hybrid layout with an Overtake badge beside SM, a lap row that
+-- counts recovery against the lap's allowance, and a recovery flag that is the net direction of the battery.
+do
+  local purple = rgbm(0.65, 0.55, 1, 1)
+  local function scriptHybrid()
+    local snap = fixture('hybrid')
+    snap.overtake, snap.lapEnergy, snap.netRecovery = true, 'recharge', true
+    snap.strategyName, snap.strategy, snap.lapUsedKJ, snap.lapCapKJ = 'Target 2.00 MJ', 2, 3250, 8000
+    snap.recovering, snap.deployInput, snap.smActive = false, 0, false
+    snap.boost, snap.valid.boost = nil, false
+    return snap
+  end
+  cfg.scale, cfg.lang, cfg.showPanel, cfg.showBattery, cfg.diagnostics = 1, 'en', true, true, false
+  for _, case in ipairs({
+    { name = 'none', pending = false, active = false },
+    { name = 'available', pending = true, active = false },
+    { name = 'delivering', pending = false, active = true },
+  }) do
+    snapshots[1] = scriptHybrid()
+    snapshots[1].otPending, snapshots[1].otActive = case.pending, case.active
+    render()
+    local sm, ot = findText('SM'), findText('OT')
+    check(sm and near(sm.x, 122) and near(sm.w, 45) and near(sm.y, 240) and near(sm.h, 24), 'script hybrid SM badge takes the Pro slot: ' .. case.name)
+    check(ot and near(ot.x, 173) and near(ot.w, 45) and near(ot.y, 240) and near(ot.h, 24), 'script hybrid OT badge beside it: ' .. case.name)
+    check(not boxAt('rect', 122, 240, 96, 24), 'no full-width badge: ' .. case.name)
+    if case.active then
+      check(colorEquals(matchingFill(ot), green) and colorEquals(ot.color, white), 'OT delivering: green, white ink')
+    elseif case.pending then
+      local outline = boxAt('border', 173, 240, 45, 24)
+      check(outline and colorEquals(outline.color, white) and colorEquals(ot.color, white), 'OT available: white outline')
+      check(not boxAt('rect', 173, 240, 45, 24), 'OT available: no fill')
+    else
+      check(colorEquals(matchingFill(ot), dark), 'no OT: dark badge')
+    end
+    check(colorEquals(matchingFill(sm), dark) and colorEquals(batteryBody().color, dark), 'closed SM and an unlit body: ' .. case.name)
+  end
+  -- an Overtake state that is not valid lights nothing
+  snapshots[1] = scriptHybrid()
+  snapshots[1].otActive, snapshots[1].valid.otActive, snapshots[1].valid.otPending = true, false, false
+  render()
+  check(colorEquals(matchingFill(findText('OT')), dark), 'an unverified Overtake flag stays dark')
+  -- Straight Mode: dark or green, never yellow (the car publishes no availability)
+  snapshots[1] = scriptHybrid()
+  snapshots[1].smActive = true
+  snapshots[1].smAvailable, snapshots[1].valid.smAvailable = nil, false
+  render()
+  check(colorEquals(matchingFill(findText('SM')), green), 'open wings light SM green')
+
+  -- the lap row counts recovery against the allowance, in the Pro panel's recovery purple
+  snapshots[1] = scriptHybrid()
+  render()
+  check(boxAt('rect', 352, 45, 248, 250), 'script hybrid keeps the hybrid panel')
+  check(findTextAt('Lap recharge', 366, 171) and not findText('Lap deploy'), 'the row is named for recovery')
+  check(findText('3.25 / 8.0 MJ') and colorEquals(findText('3.25 / 8.0 MJ').color, white), 'recovered / allowance')
+  local rechargeFill = boxAt('rect', 366, 195, 220 * (3250 / 8000), 8)
+  check(rechargeFill and colorEquals(rechargeFill.color, purple), 'recharge fill purple at recovered / allowance')
+  check(findText('Target 2.00 MJ') and findText('50%'), 'target name and battery percentage')
+  snapshots[1].lapUsedKJ = 8000
+  render()
+  check(colorEquals(findText('8.00 / 8.0 MJ').color, orange), 'a used-up allowance turns the value orange')
+  local full = boxAt('rect', 366, 195, 220, 8)
+  local orangeBars = 0
+  for _, command in ipairs(commands) do
+    if command.kind == 'rect' and near(command.x, 366) and near(command.y, 195) and near(command.w, 220)
+      and colorEquals(command.color, orange) then orangeBars = orangeBars + 1 end
+  end
+  check(full and orangeBars == 1, 'and the bar is full and orange')
+  cfg.lang = 'zh'
+  snapshots[1] = scriptHybrid()
+  render()
+  check(findText('本圈回收') and findText('本圈回收').font == 'Microsoft YaHei UI' and not findText('本圈部署'), 'the recharge row is translated')
+  cfg.lang = 'en'
+
+  -- net recovery is tested before the deployment share; an ordinary hybrid keeps deployment first
+  snapshots[1] = scriptHybrid()
+  snapshots[1].recovering, snapshots[1].deployInput = true, 0.3
+  render()
+  check(sameHue(batteryRing().color, redHue) and near(batteryRing().color.m, 0.35 + 0.65 * 0.6), 'a charging battery is drawn as recovery although the MGU-K delivers')
+  snapshots[1].netRecovery = false
+  render()
+  check(sameHue(batteryRing().color, green), 'without the net rule the same snapshot is a deployment')
+  snapshots[1] = scriptHybrid()
+  snapshots[1].recovering, snapshots[1].deployInput = false, 0.5
+  render()
+  check(sameHue(batteryRing().color, green) and near(batteryRing().color.m, 0.35 + 0.65 * 0.5), 'deployment: green ring at the share of 350 kW')
+  snapshots[1].valid.recovering = false
+  snapshots[1].recovering = true
+  render()
+  check(sameHue(batteryRing().color, green), 'an invalid recovery flag never overrides the deployment')
+  print('Script hybrid: SM | OT badges, recharge row and net recovery passed')
+end
+
 snapshots[2] = fixture('drs')
 snapshots[2].drsPresent, snapshots[2].drsActive = false, false
 sim.focusedCar = 2

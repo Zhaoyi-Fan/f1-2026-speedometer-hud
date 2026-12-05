@@ -1,6 +1,8 @@
 # Data contract
 
-This document describes version 0.9.40 (native-hybrid profiles for RSS Formula Hybrid X 2026 and
+This document describes version 0.9.42 (a script-hybrid profile for RSS Formula Hybrid 2026, read from the
+car's script inputs and recorded in the generic family with Overtake in free bits), on top of 0.9.40
+(native-hybrid profiles for RSS Formula Hybrid X 2026 and
 the SP Mod F1 2026 cars, recorded in the generic family), on top of 0.9.39 (the glyph's percentage
 beside its terminal, the standard FA26's badge row and the generic DRS recording family), 0.9.38's
 right-facing battery glyph,
@@ -23,6 +25,8 @@ in [COMPATIBILITY.md](COMPATIBILITY.md).
 | Replay, exact Pro | AC's own replay | Original Pro stream; H / I only when that stream is absent |
 | Replay, exact native FA26 | AC's own replay | Native-state stream, independently valid fields; no unverified native false/zero fallback |
 | Replay, exact FA25 CSP | AC's own replay | Native-state DRS recording if present; tested native history is unreliable |
+| Live, script hybrid (`rss_formula_hybrid_2026`, 0.9.42) | `ac.getCar(i)` and `ac.getCarPhysics(i).scriptControllerInputs` | The script inputs listed under "Script hybrid" below, plus native `kersInput`; compact panel with the lap-recharge row |
+| Replay, script hybrid | AC's own replay | Native-state stream, generic family, from recordings made since 0.9.42; the lap-recharge row is never recorded |
 | Replay, native hybrid | AC's own replay | Native-state stream, generic family: the energy fields from recordings made since 0.9.40, only the DRS from 0.9.39 recordings; the lap-deploy row is never recorded. For these cars CSP playback returned a frozen or zero battery, no request or button and a fixed DRS state |
 | Replay, other conventional car | AC's own replay | Native-state DRS recording (generic family, since 0.9.39) if present; otherwise unknown/dark, because CSP playback returns no DRS history |
 
@@ -228,6 +232,30 @@ standard FA26, all 278 sampled playback frames whose replay data shows the wing 
 it does not verify what the component does on a given car. Of the native fields, only `kersCharging`
 was observed to follow the replay in CSP playback; the reader still takes recovery from the record.
 
+## Script hybrid: RSS Formula Hybrid 2026 (0.9.42)
+
+The car's own script keeps its energy ledger and moves its wings, and publishes both through numbered
+script controller inputs (`ac.getCarPhysics(i).scriptControllerInputs`, 256 values). The profile is
+exact to `rss_formula_hybrid_2026`. The indices were read in game on 2026-12-05 with a read-only probe
+(one race at Red Bull Ring GP: an autopilot in the player's slot, five AI cars); the car's scripts
+were not read.
+
+| Field | Source | Meaning and validation |
+| --- | --- | --- |
+| Liveness | input 13 in 0.5–50 | The lap's recharge allowance in MJ. All inputs are zero until the car's script runs, so nothing below is trusted before this value is published |
+| Battery | input 3, range 0–4.04 MJ | Battery contents in MJ of a 4 MJ window; shown as input ÷ 4, capped at 100 %. A value outside the range is rejected. AC's `kersCharge` is not read: on this car it refills under every braking |
+| Recovery | input 3 over time | True when the battery gained more than 5 kW over the ledger's last step. A step is at least 0.1 s (AI cars write the ledger ten times a second, the player's car every physics step); the state expires 0.3 s after the last change. It is the net direction of the battery, not a recovery command, and it needs the simulation clock (`sim.time`) |
+| Deployment request | `kersInput`, range 0–1 | As on the native hybrids: the output of the car's delivery controllers, which take the script's request from an input. `kersInput` × 350 kW matched the car's own power input |
+| Straight Mode | inputs 6 (front) and 7 (rear), 0 = closed, 1 = open | Active while either is above 0.5. Takes the place of the DRS component in the snapshot and in the record: present, active, and no availability (the car publishes none) |
+| Lap recharge | inputs 12 and 13 | Energy recovered this lap and the lap's allowance, MJ. Live only |
+| Target | input 66 | The selected Adaptive end-of-lap target in MJ, named `Target 3.00 MJ`, `2.50`, `2.00`, `1.25`, `0.25` or `0.10` (program index 0–5). Any other value has no name and is not recorded. AC's own `mgukDelivery` stays at its default on this car and is not read |
+| Overtake | input 74: 0, 1 or 2 | 1 = available for the lap (drawn as the Pro's pending outline), 2 = delivering (green). Any other value is rejected. Seen on AI cars only |
+| BOOST | — | Not published; the field is never valid and the glyph's body stays dark |
+
+The battery ring tests recovery before deployment on this car, because its recovery is the net result:
+a battery that gains charge is red even while a small request is still delivered. On the native FA26
+and the native hybrids deployment is tested first, as before.
+
 ## Original Pro replay stream (unchanged)
 
 The app uses `ac.ReplayStream` to record energy data every second replay frame during live
@@ -262,8 +290,8 @@ is the exact layout below. The Pro layout is never enlarged or reused for native
 | Field | Array element | Encoding |
 | --- | --- | --- |
 | `f26n1owner` | uint16 | Native FA26 `0xA600 + index + 1`; exact FA25 CSP `0xA500 + index + 1`; any other car reporting a native DRS component (0.9.39), and a native hybrid (0.9.40), `0xA000 + index + 1`; 0 = absent |
-| `f26n1valid` | uint8 | bit 0 SoC, 1 BOOST, 2 strategy, 3 recovery, 4 DRS present, 5 available, 6 active |
-| `f26n1state` | uint8 | bit 0 BOOST, 1 recovery, 2 DRS present, 3 available, 4 active |
+| `f26n1valid` | uint8 | bit 0 SoC, 1 BOOST, 2 strategy, 3 recovery, 4 DRS present, 5 available, 6 active, 7 Overtake (0.9.42, script hybrid only) |
+| `f26n1state` | uint8 | bit 0 BOOST, 1 recovery, 2 DRS present, 3 available, 4 active, 5 Overtake available, 6 Overtake delivering (0.9.42, script hybrid only) |
 | `f26n1soc` | uint8 | SoC × 250, nearest integer, range 0–250; max error 0.2 percentage points |
 | `f26n1strategy` | uint8 | bits 0-3: the program index, 0 LOW, 1 MEDIUM, 2 HIGH, 3 NODEPLOY on the standard FA26 and the profile's list on a native hybrid (0.9.40). bits 4-7 (0.9.35; native hybrids since 0.9.40): 0 = no deployment request recorded, 1-15 = nearest integer of request × 14, plus 1, so the request carries its own validity and needs no bit in `f26n1valid`; steps of 1/14, max error 0.036 of the request, and a request below 0.036 records as zero |
 
@@ -298,6 +326,13 @@ DRS component. The car ID tells the reader which profile applies, so no new fami
 0.9.39 reader takes only the DRS bits from a generic slot, so it still shows the recorded DRS of these
 cars and nothing else; a 0.9.40 reader of a 0.9.39 recording gets their DRS and no energy fields.
 The lap-deploy row is not recorded.
+
+Since 0.9.42 the RSS Formula Hybrid 2026 is written to the generic family in the same way: battery,
+target index, recovery, deployment request, and its Straight Mode in the DRS present / active bits
+(never the available bit). Its Overtake uses validity bit 7 and state bits 5 and 6, which no earlier
+version wrote. Readers from 0.9.35 on ignore unknown bits, so 0.9.40 and 0.9.41, which have no profile
+for this car, read the slot as a conventional car's: the open wings as `DRS`, nothing else. A recording
+without bit 7 leaves Overtake unknown, not false. The lap-recharge row is not recorded.
 
 Integers are intentional: the official SDK struct builder gives these raw integer items no
 `replayType`, and its replay interpolation map only includes items having that metadata. Packed

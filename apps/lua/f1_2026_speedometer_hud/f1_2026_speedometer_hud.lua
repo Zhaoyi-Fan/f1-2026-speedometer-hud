@@ -7,7 +7,7 @@
 -- Source: https://github.com/Zhaoyi-Fan/f1-2026-speedometer-hud
 -- Data contract (CAN channel names, replay layout): docs/DATA-CONTRACT.md in the repository.
 
-local VERSION = '0.9.41'
+local VERSION = '0.9.42'
 local TAG = '[F1-2026-HUD]'
 local MAX_CARS = 22          -- replay stream slots: 11 bytes per car -> 242 bytes per frame (limit 256)
 local SPEED_MAX = 360        -- arc full scale; the numeric readout can exceed this
@@ -99,6 +99,7 @@ local STR = {
   clip = { en = 'clip %s kW', zh = '强制回收 %s kW' },
   lapEnergy = { en = 'Lap energy', zh = '本圈能量' },
   lapDeploy = { en = 'Lap deploy', zh = '本圈部署' },
+  lapRecharge = { en = 'Lap recharge', zh = '本圈回收' },
   deploy = { en = 'Deploy %.2f MJ', zh = '部署 %.2f MJ' },
   regenLim = { en = 'Regen %.2f / %.1f MJ', zh = '回收 %.2f / %.1f MJ' },
   regen = { en = 'Regen %.2f MJ', zh = '回收 %.2f MJ' },
@@ -200,6 +201,9 @@ local function batteryFlow(S)
     -- (`deployInput`, throttle x speed map), drawn like a Pro deployment but with the requested share
     -- as the brightness; recovery is a status flag drawn at a declared fixed intensity. Deployment is
     -- tested first: it is a live input, while recovery is a state the car can hold off throttle.
+    -- A script hybrid is the exception: its recovery is the net direction of its own battery ledger, so a
+    -- battery that is gaining charge is drawn as recovering even while the MGU-K still delivers a little.
+    if S.netRecovery and valid(S, 'recovering') and S.recovering then return 'harvest', BAT.vanillaI end
     if valid(S, 'deployInput') and S.deployInput > BAT.vanillaDeadband then
       return (valid(S, 'boost') and S.boost) and 'boost' or 'deploy', clamp(S.deployInput, 0, 1)
     end
@@ -420,8 +424,9 @@ local function runDiagnostics()
         end
       end
       if view.kind == 'hybrid' then
-        probe = string.format('%s | hybrid aero=%s lap=%s/%s', probe, tostring(view.aero),
-          tostring(view.lapUsedKJ), tostring(view.lapCapKJ))
+        probe = string.format('%s | hybrid aero=%s lap=%s/%s (%s) ot=%s/%s', probe, tostring(view.aero),
+          tostring(view.lapUsedKJ), tostring(view.lapCapKJ), tostring(view.lapEnergy),
+          tostring(valid(view, 'otPending') and view.otPending), tostring(valid(view, 'otActive') and view.otActive))
       end
       local l2 = string.format('%s native kind=%s soc=%s boost=%s strategy=%s recovering=%s deploy=%s/%s drs=%s/%s/%s sm=%s/%s valid=%s/%s/%s/%s/%s nativeStream=%s recordedNative=%d/%d/%d emptyNative=%d lastEmpty=%s:%s | bat=%s/%.2f%s',
         TAG, tostring(view.kind), tostring(view.soc), tostring(view.boost), tostring(view.strategyName),
@@ -725,14 +730,15 @@ local function drawDial(S, ox, oy, s, fontB, fontR, fontM)
       on and C.green or C.track, nil, 'DRS', 16 * s, on and C.white or C.dim, 6 * s)
   else
     local st = SM_STYLE[smState(S)]
-    if S.kind == 'pro' then
+    -- The Pro has an Overtake Mode, and so does a script hybrid that publishes one: both get SM | OT.
+    if S.kind == 'pro' or S.overtake then
       pill(fontB, ox + 122 * s, oy + 240 * s, 45 * s, 24 * s, st.fill, nil, st.label, 15 * s, st.txt, 6 * s)
       local otFill, otBorder, otTxt = C.track, nil, C.dim
       if valid(S, 'otActive') and S.otActive then otFill, otTxt = C.green, C.white
       elseif valid(S, 'otPending') and S.otPending then otFill, otBorder, otTxt = nil, C.white, C.white end
       pill(fontB, ox + 173 * s, oy + 240 * s, 45 * s, 24 * s, otFill, otBorder, 'OT', 15 * s, otTxt, 6 * s, 2 * s)
     else
-      -- The standard FA26 and the native hybrids have no Overtake Mode at all, so there is no OT badge and
+      -- The standard FA26 and the other native hybrids have no Overtake Mode at all, so there is no OT badge and
       -- the one aero badge takes the whole row: SM, or DRS for a hybrid whose DRS is the rear flap only.
       local label = (S.kind == 'hybrid' and S.aero ~= 'sm') and 'DRS' or st.label
       pill(fontB, ox + 122 * s, oy + 240 * s, 96 * s, 24 * s, st.fill, nil, label, 15 * s, st.txt, 6 * s)
@@ -890,15 +896,19 @@ local function drawVanillaPanel(S, panelX, oy, s, fontB, fontR, fontLB, fontLR)
   text(fontB, valid(S, 'strategy') and S.strategyName or '--', 20 * s, lx, py + 91 * s, cw, 28 * s, C.white, ui.Alignment.Start)
   if lapRow then
     -- Deployed this lap / the car's limit, green like deployment; orange once the limit is reached, the
-    -- panel's colour for deployment that is not allowed.
-    text(fontLR, L('lapDeploy'), 12 * s, lx, py + 126 * s, cw, 16 * s, C.grey, ui.Alignment.Start)
+    -- panel's colour for deployment that is not allowed. A car whose lap limit is on recovery shows the
+    -- energy recovered this lap against that allowance instead, in the Pro panel's recovery purple.
+    local recharge = S.lapEnergy == 'recharge'
+    text(fontLR, L(recharge and 'lapRecharge' or 'lapDeploy'), 12 * s, lx, py + 126 * s, cw, 16 * s, C.grey, ui.Alignment.Start)
     local ly, lh = py + 150 * s, 8 * s
     ui.drawRectFilled(vec2(lx, ly), vec2(lx + cw, ly + lh), C.barTrack, 2 * s)
     if valid(S, 'lapUsedKJ') and valid(S, 'lapCapKJ') then
       local used, cap = math.max(S.lapUsedKJ, 0), S.lapCapKJ
       local spent = used >= cap
       local fr = clamp(used / cap, 0, 1)
-      if fr > 0.002 then ui.drawRectFilled(vec2(lx, ly), vec2(lx + cw * fr, ly + lh), spent and C.orange or C.green, 2 * s) end
+      if fr > 0.002 then
+        ui.drawRectFilled(vec2(lx, ly), vec2(lx + cw * fr, ly + lh), spent and C.orange or (recharge and C.purple or C.green), 2 * s)
+      end
       text(fontB, string.format('%.2f / %.1f MJ', used / 1000, cap / 1000), 15 * s, lx, py + 123 * s, cw, 22 * s,
         spent and C.orange or C.white, ui.Alignment.End)
     else

@@ -23,7 +23,32 @@ local HYBRIDS = {
   f1_2026_r26 = SP_MOD_2026, f1_2026_rb22 = SP_MOD_2026, f1_2026_sf26 = SP_MOD_2026,
   f1_2026_w17 = SP_MOD_2026,
 }
+-- Script hybrids: a car whose own script keeps the energy ledger and moves the wings, and publishes both
+-- through numbered script controller inputs. AC's own battery fields do not describe such a car, so its
+-- profile names the inputs instead (`script`). The RSS Formula Hybrid 2026 was read in game on 2026-12-05
+-- (a six-car race, one car on an autopilot in the player's slot and five AI):
+--   soc            battery contents in MJ of a `windowMJ` window; AC's kersCharge refills under every
+--                  braking on this car and is not its battery
+--   wingF, wingR   Straight Mode actuators, 0 = closed, 1 = open (the wing angles followed them on every
+--                  sample; the car has no native DRS component)
+--   recovered      energy recovered this lap in MJ, against `rechargeLimit`, the lap's allowance (8.0 MJ in
+--                  the race, 8.5 MJ on a lap with Overtake)
+--   target         the selected Adaptive end-of-lap target in MJ; `targets` lists the six choices in the
+--                  order of `maps`. AC's own program index stays at its default and is not read
+--   overtake       0 = none, 1 = available for this lap, 2 = delivering
+-- The deployment share is still AC's kersInput: the car's delivery controllers take the script's request
+-- from an input and kersInput is their output (kersInput x 350 kW matched the car's own power input).
+HYBRIDS.rss_formula_hybrid_2026 = { aero = 'sm', inputFloor = 0, lapEnergy = 'recharge',
+  maps = { 'Target 3.00 MJ', 'Target 2.50 MJ', 'Target 2.00 MJ', 'Target 1.25 MJ', 'Target 0.25 MJ',
+    'Target 0.10 MJ' },
+  script = { soc = 3, windowMJ = 4, wingF = 6, wingR = 7, recovered = 12, rechargeLimit = 13, target = 66,
+    targets = { 3.00, 2.50, 2.00, 1.25, 0.25, 0.10 }, overtake = 74 } }
 M.HYBRIDS = HYBRIDS
+-- A script hybrid's recovery is the direction of its own ledger: the battery gained more than
+-- LEDGER_MIN_KW over the ledger's last step. A step is at least LEDGER_STEP_S long (AI cars write the
+-- ledger ten times a second, the player's car every physics step), and the result expires LEDGER_HOLD_S
+-- after the last change, so a full or idle battery is never shown as recovering.
+local LEDGER_STEP_S, LEDGER_HOLD_S, LEDGER_MIN_KW = 0.1, 0.3, 5
 -- A per-lap deployment limit above this is a car without one (the standard FA26 declares 99999 kJ).
 local LAP_CAP_MAX_KJ = 50000
 local VALID_FIELDS = { 'soc', 'boost', 'strategy', 'strategyName', 'strat', 'recovering',
@@ -60,9 +85,16 @@ local LATCH_HIGH = 8192   -- bit 13, free since v0.9.1: the Straight Mode latch'
 --                    91-98 % of the samples where it was positive
 --   hybridLapEnergy  kersCurrentKJ grew only while deploying (about 327 kW on the RSS, 83 kW on the SP Mod
 --                    cars at a full request) and restarted every lap, against kersMaxKJ 9000 / 4000
+-- Script hybrids (RSS Formula Hybrid 2026, Red Bull Ring, 2026-12-05):
+--   scriptEnergy     over one-second windows the battery input changed by recovery minus deployment to
+--                    within 0.01 MJ on both the player's slot and an AI car; the Straight Mode inputs
+--                    matched the wing angles on 22,788 of 22,920 samples (the rest were mid-travel)
+--   scriptOvertake   seen on AI cars only: the input rose to 1 at the detection line with a car inside one
+--                    second, the next lap's recharge allowance was 8.5 MJ, and it read 2 above 292 km/h.
+--                    The player's own Overtake button has not been pressed with this app running
 M.validation = { vanillaSM = true, vanillaRecovery = true, vanillaDeploy = true,
   legacyReplayDRS = false, hybridAero = true, hybridRecovery = true, hybridDeploy = true,
-  hybridLapEnergy = true }
+  hybridLapEnergy = true, scriptEnergy = true, scriptOvertake = true }
 
 local function finite(v)
   return type(v) == 'number' and v == v and v > -math.huge and v < math.huge
@@ -161,6 +193,9 @@ local NATIVE_BITS = { soc = 1, boost = 2, strategy = 4, recovering = 8,
 local DEPLOY_STEPS = 14
 local NATIVE_STATE_BITS = { boost = 1, recovering = 2, drsPresent = 4,
   drsAvailable = 8, drsActive = 16 }
+-- 0.9.42: a script hybrid's Overtake takes the last validity bit and two free state bits. Readers from
+-- 0.9.40 on ignore bits they do not know; older ones never read these cars' slots at all.
+local OVERTAKE_VALID, OVERTAKE_AVAILABLE, OVERTAKE_ACTIVE = 128, 32, 64
 -- v1 schema: the high byte names the car family, the low byte is car slot + 1. The standard FA26 and
 -- the exact FA25 CSP keep their own families. Since 0.9.39 every other car records its DRS subset under
 -- the generic family, and only while it reports a DRS component (the Pro's adapter never reads native
@@ -245,7 +280,13 @@ function M.new(ac, sim, cfg)
     if actualIndex ~= nil and actualIndex ~= idx then S.source = 'car index mismatch'; return nil end
     S.index, S.carID = idx, call(ac.getCarID, idx)
     S.kind, S.fa26 = classify(S.carID), S.carID == PRO_ID or S.carID == VANILLA_ID
-    if S.kind == 'hybrid' then S.aero = HYBRIDS[S.carID].aero end
+    if S.kind == 'hybrid' then
+      local profile = HYBRIDS[S.carID]
+      S.aero, S.lapEnergy = profile.aero, profile.lapEnergy or 'deploy'
+      -- a script hybrid's recovery is the net direction of its battery, and it may have an Overtake Mode
+      S.netRecovery = profile.script ~= nil
+      S.overtake = profile.script ~= nil and profile.script.overtake ~= nil and M.validation.scriptOvertake
+    end
     S.name = call(ac.getDriverName, idx) or ''
     for key, native in pairs(BASIC_FIELDS) do put(S, key, number(get(car, native))) end
     S.physicsAvailable = boolean(get(car, 'physicsAvailable'))
@@ -281,8 +322,12 @@ function M.new(ac, sim, cfg)
   -- A native hybrid has no Overtake Mode either. Its DRS is shown as Straight Mode only when the profile
   -- says the component moves both wings and that was seen in game; a rear-flap profile keeps its DRS fields.
   local function hybridSemantics(S)
-    S.supported.otActive, S.supported.otPending = false, false
-    S.otActive, S.otPending = false, false
+    if S.overtake then
+      S.supported.otActive, S.supported.otPending = true, true
+    else
+      S.supported.otActive, S.supported.otPending = false, false
+      S.otActive, S.otPending = false, false
+    end
     if S.aero == 'sm' and M.validation.hybridAero then
       put(S, 'smActive', S.drsActive)
       put(S, 'smAvailable', S.drsAvailable)
@@ -333,6 +378,65 @@ function M.new(ac, sim, cfg)
     end
   end
 
+  -- A script hybrid's energy system and Straight Mode, read from its script controller inputs. The inputs
+  -- are all zero until the car's script runs, so nothing is trusted before the lap's recharge allowance is
+  -- published. The Straight Mode takes the place of the DRS component in the snapshot and in the record:
+  -- present, active while either wing is open, and with no availability, which the car does not publish.
+  local ledgers = {}
+  local function ledgerRising(idx, mj)
+    local now = type(sim.time) == 'number' and sim.time / 1000 or nil
+    if not now then return nil end
+    local ledger = ledgers[idx]
+    if not ledger or now < ledger.t then
+      ledgers[idx] = { mj = mj, t = now, rising = false }
+      return false
+    end
+    local dt = now - ledger.t
+    if mj ~= ledger.mj and dt >= LEDGER_STEP_S - 1e-6 then
+      ledger.rising = (mj - ledger.mj) / dt * 1000 > LEDGER_MIN_KW
+      ledger.mj, ledger.t = mj, now
+    elseif dt > LEDGER_HOLD_S then
+      ledger.rising, ledger.mj, ledger.t = false, mj, now
+    end
+    return ledger.rising
+  end
+  local function readScriptEnergy(S, car, idx, profile)
+    local map = profile.script
+    S.candidate.recovering = boolean(get(car, 'kersCharging'))
+    S.candidate.kersPresent = boolean(get(car, 'kersPresent'))
+    if S.physicsAvailable ~= true or not M.validation.scriptEnergy then return end
+    local inputs = get(call(ac.getCarPhysics, idx), 'scriptControllerInputs')
+    local function input(index) return number(get(inputs, index)) end
+    local limit = number(input(map.rechargeLimit), 0.5, 50)
+    if not limit then return end
+    S.supported.soc, S.supported.boost = true, false
+    local mj = number(input(map.soc), 0, map.windowMJ * 1.01)
+    put(S, 'soc', mj and math.min(mj / map.windowMJ, 1))
+    if mj then put(S, 'recovering', ledgerRising(idx, mj)) end
+    if M.validation.hybridDeploy then
+      put(S, 'deployInput', hybridShare(get(car, 'kersInput'), profile.inputFloor))
+    end
+    local recovered = number(input(map.recovered), 0, 50)
+    if recovered then put(S, 'lapCapKJ', limit * 1000); put(S, 'lapUsedKJ', recovered * 1000) end
+    local target = input(map.target)
+    for index, value in ipairs(map.targets) do
+      if target and math.abs(target - value) < 0.005 then
+        put(S, 'strategy', index - 1); put(S, 'strat', index)
+        put(S, 'strategyName', profile.maps[index])
+      end
+    end
+    local front, rear = input(map.wingF), input(map.wingR)
+    if front and rear then
+      S.candidate.drsPresent, S.supported.drsActive = true, true
+      put(S, 'drsPresent', true)
+      put(S, 'drsActive', front > 0.5 or rear > 0.5)
+    end
+    if S.overtake then
+      local state = integer(input(map.overtake), 0, 2)
+      if state then put(S, 'otPending', state == 1); put(S, 'otActive', state == 2) end
+    end
+  end
+
   function data.readLive(S, idx)
     local car = base(S, idx)
     if not car then return false end
@@ -349,6 +453,14 @@ function M.new(ac, sim, cfg)
       return true
     end
     if S.kind == 'hybrid' then
+      local profile = HYBRIDS[S.carID]
+      if profile.script then
+        readScriptEnergy(S, car, idx, profile)
+        hybridSemantics(S)
+        S.source = S.physicsAvailable ~= true and 'live: script hybrid, physics unavailable'
+          or (S.valid.soc and 'live: script hybrid' or 'live: waiting for the car script')
+        return true
+      end
       nativeDRS(S, car, S.physicsAvailable == true)
       readNativeEnergy(S, car, idx)
       hybridSemantics(S)
@@ -469,6 +581,10 @@ function M.new(ac, sim, cfg)
         if NATIVE_STATE_BITS[field] and S[field] then state = state + NATIVE_STATE_BITS[field] end
       end
     end
+    if S.overtake and S.valid.otActive == true and S.valid.otPending == true then
+      valid = valid + OVERTAKE_VALID
+      state = state + (S.otPending and OVERTAKE_AVAILABLE or 0) + (S.otActive and OVERTAKE_ACTIVE or 0)
+    end
     if valid == 0 then return false end
     local owner = base + i + 1
     -- Construct this sample before touching the shared replay buffer. A valid-to-valid
@@ -483,6 +599,9 @@ function M.new(ac, sim, cfg)
     local retainedValid = 0
     for _, mask in pairs(NATIVE_BITS) do
       if has(valid, mask) and has(previousValid, mask) then retainedValid = retainedValid + mask end
+    end
+    if has(valid, OVERTAKE_VALID) and has(previousValid, OVERTAKE_VALID) then
+      retainedValid = retainedValid + OVERTAKE_VALID
     end
     -- Revoke fields that have genuinely become invalid before clearing their payload.
     -- The full-valid path keeps its valid mask throughout publication.
@@ -595,7 +714,13 @@ function M.new(ac, sim, cfg)
         end
       end
     end
-    if energy then S.supported.soc, S.supported.boost = true, true end
+    if energy then
+      -- a script hybrid has no manual override button on AC's own ERS
+      S.supported.soc, S.supported.boost = true, not (hybrid and HYBRIDS[S.carID].script ~= nil)
+    end
+    if S.overtake and has(valid, OVERTAKE_VALID) then
+      put(S, 'otPending', has(state, OVERTAKE_AVAILABLE)); put(S, 'otActive', has(state, OVERTAKE_ACTIVE))
+    end
     S.supported.drsActive = S.drsPresent
     S.source = 'replay: native app stream, car ' .. idx
     return true

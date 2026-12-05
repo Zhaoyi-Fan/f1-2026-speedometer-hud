@@ -1,6 +1,7 @@
-# Known issues — version 0.9.41
+# Known issues — version 0.9.42
 
-Updated 2026-10-05 for version 0.9.41 (the Pro panel's usable energy from the charge, for VRC FA26 1.1), on
+Updated 2026-12-05 for version 0.9.42 (RSS Formula Hybrid 2026, read from the car's own script inputs), on
+top of version 0.9.41 (the Pro panel's usable energy from the charge, for VRC FA26 1.1), on
 top of version 0.9.40 (native-hybrid layouts for RSS Formula Hybrid X 2026 and the SP Mod
 F1 2026 cars), on top of version 0.9.39 (the glyph's percentage beside its terminal, the standard FA26's
 badge row and DRS recording for every car with native DRS, on 0.9.38's right-facing battery glyph and its terminal setting, 0.9.37's Straight Mode
@@ -26,6 +27,34 @@ with a few points of their own:
   the 2026 layout sampled (zones without a detection point) the driven car's badge rose at every zone
   start in a race, with no car within a second. On a layout with classic DRS zones AC's own detection rule decides
   instead; that case was not sampled.
+
+## RSS Formula Hybrid 2026: what is and is not shown
+
+The car runs its energy system and its Straight Mode in its own script. The HUD reads what that script
+publishes, which leaves a few gaps and a few readings that differ from the other hybrids:
+
+- **no Boost and no No Deploy indication.** No channel carrying either command was found, so the
+  glyph's body never turns magenta and a No Deploy stretch simply shows no deployment;
+- **`SM` is dark or green, never yellow.** The car publishes its wing positions but no "available"
+  state. The badge is green while either wing is more than half open;
+- **`OT` was seen on AI cars only.** The Overtake input read 1 from the detection line (a car within one
+  second) through the following lap, whose recharge allowance was 8.5 MJ, and 2 for the moments it
+  delivered above 292 km/h. The player's own Overtake button has not been pressed with the app running;
+- **the red ring is the battery's net direction**, taken from the car's own energy ledger over its last
+  step of at least 0.1 s (more than 5 kW gained; the state expires 0.3 s after the last change). The
+  car recovers through the engine under part throttle while it deploys, so under part throttle the
+  ring can alternate between green and red as the net flow changes sign. That alternation is the
+  car's, not a display fault;
+- **the ring's brightness is the requested share of 350 kW**, AC's `kersInput`, which on this car is
+  the output of the delivery controllers the script feeds;
+- **the battery percentage is the car's 4 MJ store.** AC's own battery field refills under every
+  braking on this car and is ignored;
+- **Lap recharge** is live only and reads `--` in replays. Its allowance is the one the car publishes
+  for the lap (8.0 MJ in the sampled race, 8.5 MJ with Overtake);
+- **the car must be running its script**: CSP with extended physics, as the car requires. Until the
+  script publishes the lap's allowance every reading stays `--`;
+- everything above comes from one race at Red Bull Ring GP with an autopilot in the player's slot and
+  five AI cars. A human-driven lap and the look of the layout on screen are still pending.
 
 ## Replays recorded without the app show conventional DRS dark
 

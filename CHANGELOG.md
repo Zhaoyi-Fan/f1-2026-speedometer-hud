@@ -6,6 +6,7 @@ Development and in-game testing used the VRC Formula Alpha 2026 Pro with CSP bui
 
 | Version | In one line |
 | --- | --- |
+| 0.9.42 | **New:** RSS Formula Hybrid 2026 gets the hybrid layout with `SM` and `OT` badges, its real battery, a lap-recharge row and replay recording, read from the car's own script |
 | 0.9.41 | **Fix:** on VRC FA26 1.1 the Pro panel showed 2 MJ too much usable energy; it now follows the charge percentage |
 | 0.9.40 | **New:** RSS Formula Hybrid X 2026 and the SP Mod F1 2026 cars get their own layout — aero badge, battery glyph, program name and a lap-deploy row — recorded into replays |
 | 0.9.39 | **Changed:** the glyph's percentage sits beside the terminal and the bolt at the other end; the standard FA26 loses its always-dark `OT` badge, and its `SM` spans the row and turns yellow when available; **New:** DRS replay recording for every car with native DRS |
@@ -26,6 +27,33 @@ Development and in-game testing used the VRC Formula Alpha 2026 Pro with CSP bui
 | 0.3 | **New:** negative MGU-K caps drawn as super-clipping |
 | 0.2 | **Changed:** 1-based PU names, opaque arc tracks, a persistent diagnostics file |
 | 0.1 | First build |
+
+## 0.9.42 — 2026-12-05
+
+Adds the RSS Formula Hybrid 2026 (exact ID `rss_formula_hybrid_2026`). Before this version the car fell
+into the conventional layout: one `DRS` light that never lit, no battery and no panel. Every other car
+is drawn and recorded exactly as in 0.9.41, and both replay-stream layouts are unchanged.
+
+- **New: RSS Formula Hybrid 2026.** This car runs its energy system and its Straight Mode in its own
+  script, so the values come from the car's script inputs, not from AC's own battery fields (on this
+  car AC's battery refills under every braking and is not the car's 4 MJ store). The dial shows `SM`
+  (dark, green while either wing is open) and `OT` side by side as on the FA26 Pro: outlined while
+  Overtake is available for the lap, green while it delivers. The battery glyph shows the car's real
+  charge; its ring is green at the requested share of 350 kW and red while the battery gains charge.
+  The compact panel names the selected Adaptive target (`Target 2.00 MJ`) and adds **Lap recharge**:
+  the energy recovered this lap against the lap's allowance, for example `3.25 / 8.0 MJ`, purple, and
+  orange once the allowance is used up.
+- **Recovery on this car is the battery's net direction.** The car publishes no charging flag, so the
+  red ring and the `Recovering` chip mean that the battery gained more than 5 kW over the car's last
+  ledger step (0.1 s; the state expires 0.3 s after the last change). A battery that is gaining charge
+  is drawn as recovering even while the MGU-K still delivers a little.
+- **Not shown on this car:** Boost and No Deploy have no readable channel, so the glyph's body never
+  turns magenta, and Straight Mode has no "available" state, so the badge is never yellow. The Overtake
+  states were seen on AI cars only.
+- **Replays.** The car is recorded in the generic family with the hybrids' fields; Overtake takes the
+  last free validity bit and two free state bits of the same bytes. Version 0.9.40 and 0.9.41 open such
+  a recording and show the open wings as a `DRS` light, nothing else. The lap-recharge row is live only.
+- Offline checks: 1,014 data checks and 23,475 UI assertions.
 
 ## 0.9.41 — 2026-10-05
 
