@@ -37,9 +37,17 @@ publishes, which leaves a few gaps and a few readings that differ from the other
   glyph's body never turns magenta and a No Deploy stretch simply shows no deployment;
 - **`SM` is dark or green, never yellow.** The car publishes its wing positions but no "available"
   state. The badge is green while either wing is more than half open;
-- **`OT` was seen on AI cars only.** The Overtake input read 1 from the detection line (a car within one
-  second) through the following lap, whose recharge allowance was 8.5 MJ, and 2 for the moments it
-  delivered above 292 km/h. The player's own Overtake button has not been pressed with the app running;
+- **`OT` stays dark in races on most tracks: that is the car.** The car takes its circuit rules from its
+  own `regulations\<track ID>\RSS_Event_2026.ini`. Without that file for the loaded layout it allows
+  Overtake in practice and qualifying only (and a recharge allowance of 8.5 MJ in every session), so no
+  detection ever happens in a race. Three races on 2026 Silverstone and Suzuka layouts without such a
+  file showed no Overtake at all, while a practice session on the same layout showed it available from
+  the first moment;
+- **what `OT` has been seen to do.** On the driven car: available (outlined) throughout a practice
+  session. On AI cars in a race on a circuit that has the rules file: the Overtake input read 1 from the
+  detection line (a car within one second) through the following lap, whose recharge allowance was
+  8.5 MJ, and 2 for the moments it delivered above 292 km/h. The driven car's Overtake button has not
+  been pressed with the app running, so its green state is still pending there;
 - **the red ring is the battery's net direction**, taken from the car's own energy ledger over its last
   step of at least 0.1 s (more than 5 kW gained; the state expires 0.3 s after the last change). The
   car recovers through the engine under part throttle while it deploys, so under part throttle the
@@ -53,8 +61,9 @@ publishes, which leaves a few gaps and a few readings that differ from the other
   for the lap (8.0 MJ in the sampled race, 8.5 MJ with Overtake);
 - **the car must be running its script**: CSP with extended physics, as the car requires. Until the
   script publishes the lap's allowance every reading stays `--`;
-- everything above comes from one race at Red Bull Ring GP with an autopilot in the player's slot and
-  five AI cars. A human-driven lap and the look of the layout on screen are still pending.
+- the channel readings come from one race at Red Bull Ring GP with an autopilot in the player's slot
+  and five AI cars. The layout was then driven and seen on screen in practice and three 20-car races on
+  2026 Silverstone and Suzuka layouts. A recording played back in game is still pending.
 
 ## Replays recorded without the app show conventional DRS dark
 

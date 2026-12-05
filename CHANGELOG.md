@@ -48,8 +48,15 @@ is drawn and recorded exactly as in 0.9.41, and both replay-stream layouts are u
   ledger step (0.1 s; the state expires 0.3 s after the last change). A battery that is gaining charge
   is drawn as recovering even while the MGU-K still delivers a little.
 - **Not shown on this car:** Boost and No Deploy have no readable channel, so the glyph's body never
-  turns magenta, and Straight Mode has no "available" state, so the badge is never yellow. The Overtake
-  states were seen on AI cars only.
+  turns magenta, and Straight Mode has no "available" state, so the badge is never yellow.
+- **Overtake in a race needs the car's own circuit rules.** The car reads them from
+  `regulations\<track ID>\RSS_Event_2026.ini` in its folder. Without that file for the loaded layout it
+  allows Overtake in practice and qualifying only, so `OT` stays dark for the whole race. Seen so far:
+  available on the driven car throughout a practice session, and on AI cars in a race on a circuit that
+  has the file (available from the detection line through the following lap, delivering above
+  292 km/h).
+- Checked in game on three circuits: a probe race at Red Bull Ring GP, then practice and races on 2026
+  Silverstone and Suzuka layouts, where the dial, the battery, `SM` and the panel were seen on screen.
 - **Replays.** The car is recorded in the generic family with the hybrids' fields; Overtake takes the
   last free validity bit and two free state bits of the same bytes. Version 0.9.40 and 0.9.41 open such
   a recording and show the open wings as a `DRS` light, nothing else. The lap-recharge row is live only.

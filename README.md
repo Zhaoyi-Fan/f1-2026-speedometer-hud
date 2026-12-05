@@ -129,6 +129,11 @@ deploy with **Lap recharge**: the energy recovered this lap against the lap's al
 sampled race, 8.5 MJ on a lap with Overtake), purple, and orange once it is used up. Boost and No Deploy
 have no readable channel on this car and are not shown.
 
+Whether this car has Overtake in a race is decided by the car, not by the HUD or the track: it takes its
+circuit rules from its own `regulations\<track ID>\RSS_Event_2026.ini`. On a track or layout without that
+file it allows Overtake in practice and qualifying only, so `OT` stays dark for the whole race, and the
+lap's recharge allowance is 8.5 MJ in every session.
+
 By default, the HUD follows the **camera-focused car**. You can switch between cars in a replay
 to view their recorded data, or bind a button to keep the HUD on your own car.
 
@@ -165,8 +170,8 @@ The following describes how these systems work in the VRC Formula Alpha 2026 Pro
 
 ## Install
 
-**Release zip:** download `f1-2026-speedometer-hud-v0.9.41.zip` from the
-[v0.9.41 release](https://github.com/Zhaoyi-Fan/f1-2026-speedometer-hud/releases/tag/v0.9.41)
+**Release zip:** download `f1-2026-speedometer-hud-v0.9.42.zip` from the
+[v0.9.42 release](https://github.com/Zhaoyi-Fan/f1-2026-speedometer-hud/releases/tag/v0.9.42)
 and extract it into your Assetto Corsa root folder (the
 one with `acs.exe`). You should end up with
 `assettocorsa\apps\lua\f1_2026_speedometer_hud\manifest.ini`. Dropping the zip onto Content Manager
@@ -174,7 +179,9 @@ also works.
 
 **Updating:** close the current game session, install the new zip over the existing app and
 allow its files to be replaced. The existing HUD settings are retained. Start a new session or
-replay and check that the settings window shows version **0.9.41**. Since 0.9.41 the FA26 Pro panel's
+replay and check that the settings window shows version **0.9.42**. Since 0.9.42 the RSS Formula Hybrid
+2026 has its own layout: `SM` and `OT` badges, the battery glyph and a compact panel with a lap-recharge
+row. Since 0.9.41 the FA26 Pro panel's
 usable energy follows the charge percentage, which keeps it right on car version 1.1. Since 0.9.40 the RSS Formula Hybrid
 X 2026 and the SP Mod F1 2026 cars have their own layout, with a taller compact panel. Since 0.9.39
 the standard FA26 shows `SM` across the badge row and no `OT` badge, and the glyph's percentage sits
